@@ -1,0 +1,41 @@
+name: 매일 올리기
+on:
+  schedule:
+    # UTC 기준. 한국 시간 저녁 7시 17분, 빠졌을 때를 대비해 8시 47분에 한 번 더.
+    # 이미 올린 날이면 두 번째 실행은 아무것도 하지 않는다.
+    - cron: "17 10 * * *"
+    - cron: "47 11 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: upload
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - name: 오늘 게시물 처리
+        run: GITHUB_SHA=$(git rev-parse HEAD) python uploader.py run
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          # 저장소 변수 AUTO_PUBLISH가 on일 때만 실제로 올린다. 없으면 연습만 한다.
+          AUTO_PUBLISH: ${{ vars.AUTO_PUBLISH }}
+      - name: 올린 기록 저장
+        if: always()
+        run: |
+          [ -f published.json ] || exit 0
+          git add published.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "올린 기록"
+          git pull --rebase
+          git push
